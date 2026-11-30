@@ -3,6 +3,7 @@ import { CATALOG, fallbackSpec, loadBlocks, renderThumbs } from './hardware.js';
 import { View3D } from './view3d.js';
 import { Unroll } from './unroll.js';
 import { icon } from './icons.js';
+import { readWorkbook, downloadStraight } from './offline.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const hex = (n) => '#' + n.toString(16).padStart(6, '0');
@@ -390,6 +391,12 @@ function openExport() {
   $('#xGo').onclick = async () => {
     const sel = upd(); $('#xGo').disabled = true; $('#xGo').textContent = 'Writing… (Excel recalculates)';
     try {
+      if (S.static) {
+        if (!st) throw new Error('Arch export fills your Excel template and needs the local app (python server.py). Switch to Straight tubes to export from the browser.');
+        const nm = await downloadStraight(sel.map(cleanTube), $('#xName').value);
+        $('#xRes').innerHTML = `<div class="ok-box"><b>Sheet downloaded.</b><div class="path">${nm}</div><div style="margin-top:8px;color:#8fd9cc">Open <i>FMPT straight tubes.gh</i>, point its <i>EXCEL FILE</i> panel to this file and pick the sheet with the slider.</div></div>`;
+        $('#xGo').textContent = 'Write sheet'; $('#xGo').disabled = false; return;
+      }
       const r = await fetch(st ? '/api/export_straight' : '/api/export', { method: 'POST', body: JSON.stringify({ tubes: sel.map(cleanTube), fileName: $('#xName').value, ctrNames: allNames(), footNames: allNames() }) });
       const j = await r.json(); if (j.error) throw new Error(j.error);
       $('#xRes').innerHTML = `<div class="ok-box"><b>Sheet written.</b> ${j.cached ? 'All formulas are calculated, so Grasshopper can read it straight away.' : `<br><span style="color:#ffd699">${j.note}</span>`}<div class="path" id="xPath">${j.path}</div>
@@ -438,7 +445,20 @@ function wire() {
   $('#modal').onclick = (e) => { if (e.target.id === 'modal') $('#modal').hidden = true; };
   $('#addTube').onclick = () => { const L_ = list(); const n = isStraight() ? emptyStraight('STRAIGHT-' + (L_.length + 1)) : emptyTube('NEW-TUBE-' + (L_.length + 1)); n.items = []; L_.push(n); S.active = L_.length - 1; S.sel = null; commit(); renderAll(true); };
   $('#btnOpen').onclick = () => $('#fileIn').click();
-  $('#fileIn').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; try { adopt(await loadWorkbook('/api/upload', { method: 'POST', body: await f.arrayBuffer(), headers: { 'X-File-Name': f.name } })); renderAll(true); toast('Opened ' + f.name); } catch (er) { toast('Could not open: ' + er.message); } e.target.value = ''; };
+  $('#fileIn').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      const buf = await f.arrayBuffer(), wbk = await readWorkbook(buf);
+      if (wbk.straight.length) { // straight-tube sheets written by this tool
+        S.straight = wbk.straight.map((t) => ({ ...t, items: t.items.map((i) => ({ ...i, id: nextId++ })) }));
+        S.ws = 'straight'; applyWorkspace(); S.active = 0; S.sel = null; S.tool = null; commit(); renderAll(true); toast(`Opened ${S.straight.length} straight tube sheet(s) from ${f.name}`);
+      } else if (S.static) {
+        if (!wbk.arch) throw new Error('no arch or straight-tube sheets found in this workbook');
+        S.ws = 'arch'; applyWorkspace(); adopt({ ...wbk.arch, source: f.name }); renderAll(true); toast('Opened ' + f.name);
+      } else { adopt(await loadWorkbook('/api/upload', { method: 'POST', body: buf, headers: { 'X-File-Name': f.name } })); renderAll(true); toast('Opened ' + f.name); }
+    } catch (er) { toast('Could not open: ' + er.message); }
+    e.target.value = '';
+  };
   $('#btnReload').onclick = async () => { if (history.length > 1 && !confirm('Discard the changes in this session and re-read the workbook?')) return; try { adopt(await loadWorkbook('/api/workbook')); renderAll(true); toast('Workbook re-read'); } catch (er) { toast(er.message); } };
   window.addEventListener('keydown', (e) => {
     if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) && e.key !== 'Escape') return;
@@ -498,7 +518,8 @@ async function main() {
       toast('Unsaved changes from your last session were found.', { label: 'Restore', fn: () => { S.tubes = saved.tubes; S.active = Math.min(saved.active || 0, S.tubes.length - 1); S.tubes.forEach((t) => t.items.forEach((i) => (i.id = nextId++))); commit(); renderAll(true); } });
     }
   } catch (e) {
-    $('#banner').hidden = false; $('#banner').textContent = 'Could not load the workbook: ' + e.message + ' — start the app with start.bat';
+    S.static = true;
+    $('#banner').hidden = false; $('#banner').textContent = 'Demo mode (no local server): use Open workbook to load an Excel file (arch or straight-tube sheets). Export downloads straight-tube sheets. Run start.bat for the full app.';
     adoptFallback();
   }
 }
