@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<link rel="icon" type="image/png" href="qtents-q.png">
+<title>Tube Designer · FMPT arch</title>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/"}}</script>
+</head>
+<body>
+<div id="app">
+  <header id="top">
+    <div class="top-l">
+      <img class="logo" src="qtents-q.png" alt="Q" draggable="false">
+      <span class="title">Tube Designer <span class="sub">FMPT inflated arch</span></span>
+      <span class="sl">/</span>
+      <span id="srcInfo" class="crumb"></span>
+    </div>
+    <div class="top-ws"><div class="seg" id="wsBtns"><button data-ws="arch" class="on">Arches</button><button data-ws="straight">Straight tubes</button></div></div>
+    <div class="top-c">
+      <div class="seg" id="viewBtns" role="tablist">
+        <button data-v="iso"><i data-ic="orbit"></i>Iso</button>
+        <button data-v="front">Front</button>
+        <button data-v="top">Top</button>
+        <button data-v="side">Side</button>
+        <button data-v="back">Back</button>
+      </div>
+    </div>
+    <div class="top-r">
+      <button id="btnHelp" class="ibtn" data-tip="Quick help" data-tip-side="b" aria-label="Quick help"><i data-ic="circle-help"></i></button>
+      <button id="btnUndo" class="ibtn" data-tip="Undo · Ctrl Z" data-tip-side="b" aria-label="Undo"><i data-ic="undo-2"></i></button>
+      <button id="btnRedo" class="ibtn" data-tip="Redo · Ctrl Y" data-tip-side="b" aria-label="Redo"><i data-ic="redo-2"></i></button>
+      <button id="btnReload" class="ibtn" data-tip="Re-read the workbook from disk" data-tip-side="b" aria-label="Reload workbook"><i data-ic="rotate-cw"></i></button>
+      <button id="btnOpen" class="ibtn" data-tip="Open another workbook…" data-tip-side="b" aria-label="Open workbook"><i data-ic="folder-open"></i></button>
+      <input id="fileIn" type="file" accept=".xlsx,.xlsm" hidden>
+      <button id="btnTheme" class="ibtn" data-tip="Light / dark · L" data-tip-side="b" aria-label="Toggle theme"><i data-ic="sun"></i></button>
+      <button id="btnExport" class="btn primary"><i data-ic="upload"></i><span>Export to sheet</span></button>
+    </div>
+  </header>
+
+  <nav id="rail" aria-label="Tools">
+    <button id="toolSelect" class="ibtn big on" data-tip="Select &amp; move · V" aria-label="Select"><i data-ic="mouse-pointer-2" data-s="16"></i></button>
+    <button id="toolPlace" class="ibtn big" data-tip="Place hardware · P" aria-label="Place hardware"><i data-ic="crosshair" data-s="16"></i></button>
+    <button id="toolSeam" class="ibtn big arch-only" data-tip="Add seams · S" aria-label="Add seams"><i data-ic="split" data-s="16"></i></button>
+    <div class="rsep"></div>
+    <button id="tXray" class="ibtn big" data-tip="X-ray tube · X" aria-label="X-ray"><i data-ic="box" data-s="16"></i></button>
+    <button id="tHours" class="ibtn big on" data-tip="Hour lines · H" aria-label="Hour lines"><i data-ic="clock" data-s="16"></i></button>
+    <button id="tGrid" class="ibtn big on" data-tip="Grid · G" aria-label="Grid"><i data-ic="grid-3x3" data-s="16"></i></button>
+    <div class="rsep"></div>
+    <button id="tSnap" class="ibtn big on" data-tip="Snap to whole mm" aria-label="Snap"><i data-ic="magnet" data-s="16"></i></button>
+  </nav>
+
+  <aside id="left">
+    <section>
+      <header><h2>Tube</h2><span id="sheetName"></span></header>
+      <label class="fld wide"><span>Sheet / model name</span><input id="fName" type="text" spellcheck="false"></label>
+      <div class="dims">
+        <div class="dim straight-only"><label for="fL">Length</label><div class="num"><input id="fL" type="number" step="1" min="300"><i>mm</i></div><input id="sL" type="range" min="1000" max="20000" step="10" aria-label="Length"></div>
+        <div class="dim arch-only"><label for="fW">Width</label><div class="num"><input id="fW" type="number" step="1" min="500"><i>mm</i></div><input id="sW" type="range" min="2000" max="12000" step="10" aria-label="Width"></div>
+        <div class="dim arch-only"><label for="fH">Height</label><div class="num"><input id="fH" type="number" step="1" min="500"><i>mm</i></div><input id="sH" type="range" min="1000" max="6000" step="10" aria-label="Height"></div>
+        <div class="dim"><label for="fD">Tube Ø</label><div class="num"><input id="fD" type="number" step="1" min="50"><i>mm</i></div><input id="sD" type="range" min="100" max="500" step="1" aria-label="Tube diameter"></div>
+      </div>
+      <dl id="readout" class="readout"></dl>
+    </section>
+    <section class="arch-only">
+      <header><h2>Panel cuts</h2><span>arc length between seams</span></header>
+      <div id="cuts" class="cuts"></div>
+      <div class="row">
+        <button id="cutAdd" class="btn sm"><i data-ic="plus" data-s="13"></i>Add panel</button>
+        <button id="cutDel" class="btn sm ghost"><i data-ic="minus" data-s="13"></i>Remove last</button>
+      </div>
+      <p class="hint">The first value is half of the crown panel (mirrored). Right-click the timeline to add a seam, drag a handle to move one.</p>
+    </section>
+    <section class="grow">
+      <header><h2>Hardware</h2><span id="hwCount"></span></header>
+      <div class="seg full" id="hwFilter"><button data-f="all" class="on">All</button><button data-f="CTR">From crown</button><button data-f="FOOT">From foot</button></div>
+      <div id="hwList" class="hwlist"></div>
+    </section>
+  </aside>
+
+  <main id="center">
+    <div id="tubebar"><nav id="tabs" aria-label="Tubes"></nav><button id="addTube" class="ibtn" data-tip="Add a new tube" data-tip-side="b" aria-label="Add tube"><i data-ic="plus"></i></button></div>
+    <div id="vpWrap">
+      <div id="vp"></div>
+      <div id="banner" class="banner" hidden></div>
+      <div id="hoverInfo" class="hoverinfo"></div>
+      <div class="compass"><span>0</span><span>3</span><span>6</span><span>9</span></div>
+    </div>
+    <div id="unrollWrap"><div class="unhead"><h2 id="unrollTitle">Unrolled tube</h2><span id="unrollHint">x = distance from crown along the ruler · y = clock hour (0 top, 3 front +Z, 6 inner, 9 back −Z)</span></div><div class="uncanvas"><canvas id="unroll"></canvas></div></div>
+  </main>
+
+  <aside id="right">
+    <section>
+      <header><h2>Library</h2><span>drag onto the tube</span></header>
+      <div class="search"><i data-ic="crosshair" data-s="13"></i><input id="libQ" type="text" placeholder="Search parts" spellcheck="false"></div>
+      <div id="palette" class="palette"></div>
+    </section>
+    <section id="inspector"></section>
+    <section>
+      <header><h2>Bill of materials</h2><span id="bomTotal"></span></header>
+      <div id="bom" class="bom"></div>
+    </section>
+  </aside>
+</div>
+
+<div id="help" class="help" hidden>
+  <header><h2>Quick help</h2><button id="helpClose" class="ibtn" aria-label="Close"><i data-ic="x"></i></button></header>
+  <ul>
+    <li><b>Place</b><span>Drag a part from the library onto the tube or the timeline, or pick it and click.</span></li>
+    <li><b>Move</b><span>Drag a part to slide it along the tube and around the clock. Arrow keys nudge (Shift = ×10).</span></li>
+    <li><b>Right-click a part</b><span>Mirror to both sides on/off, duplicate, spin, delete.</span></li>
+    <li><b>Seams</b><span>Right-click the timeline to add one, or press S and click. Drag a handle (left or right mouse) to move it. Right-click a handle to remove it.</span></li>
+    <li><b>Timeline</b><span>Wheel zooms, drag the background pans, double-click fits.</span></li>
+    <li><b>Export</b><span>Writes a sheet with these exact numbers. Point the Grasshopper file path at it.</span></li>
+  </ul>
+  <div class="keys"><kbd>V</kbd> select <kbd>P</kbd> place <kbd>S</kbd> seams <kbd>X</kbd> x-ray <kbd>H</kbd> hours <kbd>G</kbd> grid <kbd>L</kbd> theme <kbd>Del</kbd> delete <kbd>Ctrl D</kbd> duplicate <kbd>Esc</kbd> cancel</div>
+</div>
+
+<div id="modal" class="modal" hidden>
+  <div class="card">
+    <div class="mhead"><h2>Export to sheet</h2><button id="mClose" class="ibtn" aria-label="Close"><i data-ic="x"></i></button></div>
+    <div id="mBody"></div>
+  </div>
+</div>
+<div id="toast" class="toast" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
